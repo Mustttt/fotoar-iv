@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#111111">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Foto Arşiv">
+<title>Foto Arşiv</title>
+
+<!-- PWA Manifest inline -->
+<script>
+const manifestData = {
+  name: "Foto Arşiv",
+  short_name: "Foto Arşiv",
+  description: "Fotoğraflarını isimlendir ve ara",
+  start_url: ".",
+  display: "standalone",
+  background_color: "#111111",
+  theme_color: "#111111",
+  icons: [{
+    src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='32' fill='%23111'/%3E%3Ctext x='96' y='130' font-size='100' text-anchor='middle'%3E📷%3C/text%3E%3C/svg%3E",
+    sizes: "192x192", type: "image/svg+xml"
+  }]
+};
+const blob = new Blob([JSON.stringify(manifestData)], {type: 'application/json'});
+const manifestURL = URL.createObjectURL(blob);
+document.write('<link rel="manifest" href="' + manifestURL + '">');
+</script>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;1,400&family=DM+Sans:wght@300;400;500;600&display=swap');
+
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:#0e0e0e}
+
+body{
+  font-family:'DM Sans',sans-serif;
+  color:#f0ebe3;
+  display:flex;
+  justify-content:center;
+}
+
+#app{
+  width:100%;
+  max-width:480px;
+  height:100vh;
+  height:100dvh;
+  background:#111;
+  display:flex;
+  flex-direction:column;
+  position:relative;
+  overflow:hidden;
+}
+
+/* ── HEADER ── */
+.header{
+  padding:env(safe-area-inset-top, 12px) 20px 14px;
+  padding-top:calc(env(safe-area-inset-top, 0px) + 16px);
+  border-bottom:1px solid #1e1e1e;
+  background:#111;
+  flex-shrink:0;
+  z-index:10;
+}
+
+.header-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+
+.logo{
+  font-family:'Playfair Display',serif;
+  font-size:26px;
+  font-weight:700;
+  letter-spacing:-0.5px;
+}
+.logo span{color:#c9a96e;font-style:italic}
+
+.settings-btn{
+  width:36px;height:36px;border-radius:50%;
+  background:#1a1a1a;border:1px solid #2a2a2a;
+  display:flex;align-items:center;justify-content:center;
+  font-size:16px;cursor:pointer;
+}
+
+.search-bar{
+  display:flex;align-items:center;
+  background:#1a1a1a;border:1px solid #2a2a2a;
+  border-radius:12px;padding:10px 14px;gap:10px;
+  transition:border-color .2s;
+}
+.search-bar:focus-within{border-color:#c9a96e}
+.search-bar input{
+  flex:1;background:none;border:none;outline:none;
+  color:#f0ebe3;font-family:'DM Sans',sans-serif;font-size:15px;
+}
+.search-bar input::placeholder{color:#444}
+.clear-btn{color:#555;cursor:pointer;font-size:16px;line-height:1;padding:2px}
+
+/* ── PHOTO COUNT ── */
+.count-bar{
+  padding:10px 20px 0;
+  font-size:12px;color:#555;
+  flex-shrink:0;
+}
+
+/* ── GRID ── */
+.scroll-area{
+  flex:1;overflow-y:auto;overflow-x:hidden;
+  -webkit-overflow-scrolling:touch;
+  padding:12px 16px 100px;
+}
+
+.photo-grid{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:10px;
+}
+
+.photo-card{
+  border-radius:14px;overflow:hidden;
+  background:#1a1a1a;cursor:pointer;
+  transition:transform .15s;
+  position:relative;
+}
+.photo-card:active{transform:scale(0.96)}
+
+.photo-card img{
+  width:100%;aspect-ratio:4/3;
+  object-fit:cover;display:block;
+}
+
+.photo-card-info{padding:8px 10px 10px}
+.photo-card-name{
+  font-size:13px;font-weight:500;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.photo-card-date{font-size:11px;color:#555;margin-top:2px}
+
+/* ── FAB ── */
+.fab{
+  position:absolute;
+  bottom:calc(env(safe-area-inset-bottom,0px) + 24px);
+  right:20px;
+  width:62px;height:62px;border-radius:50%;
+  background:#c9a96e;border:none;
+  display:flex;align-items:center;justify-content:center;
+  font-size:30px;color:#111;cursor:pointer;
+  box-shadow:0 4px 24px rgba(201,169,110,.45);
+  transition:transform .15s,box-shadow .15s;
+  z-index:50;
+}
+.fab:active{transform:scale(0.92);box-shadow:0 2px 12px rgba(201,169,110,.3)}
+
+/* ── EMPTY STATE ── */
+.empty{
+  padding:80px 20px;text-align:center;
+}
+.empty-icon{font-size:56px;margin-bottom:14px}
+.empty-title{
+  font-family:'Playfair Display',serif;
+  font-size:22px;margin-bottom:8px;
+}
+.empty-sub{font-size:14px;color:#555;line-height:1.5}
+
+/* ── MODAL OVERLAY ── */
+.overlay{
+  position:fixed;inset:0;
+  background:rgba(0,0,0,.88);
+  z-index:200;
+  display:flex;align-items:flex-end;justify-content:center;
+  animation:fadeIn .2s;
+}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+
+/* ── BOTTOM SHEET ── */
+.sheet{
+  width:100%;max-width:480px;
+  background:#161616;
+  border-radius:24px 24px 0 0;
+  max-height:92vh;max-height:92dvh;
+  overflow-y:auto;overflow-x:hidden;
+  -webkit-overflow-scrolling:touch;
+  animation:slideUp .28s cubic-bezier(.34,1.4,.64,1);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@keyframes slideUp{from{transform:translateY(100%)}to{transform:translateY(0)}}
+
+.sheet-handle{
+  width:40px;height:4px;background:#2a2a2a;border-radius:2px;
+  margin:16px auto 0;
+}
+
+.sheet-body{padding:20px 20px 32px}
+
+.sheet-title{
+  font-family:'Playfair Display',serif;
+  font-size:22px;margin-bottom:20px;
+}
+
+/* ── UPLOAD ZONE ── */
+.upload-zone{
+  border:2px dashed #2a2a2a;border-radius:16px;
+  padding:36px 20px;text-align:center;cursor:pointer;
+  transition:border-color .2s,background .2s;
+  margin-bottom:18px;
+}
+.upload-zone.active{border-color:#c9a96e;background:rgba(201,169,110,.06)}
+.upload-zone .uz-icon{font-size:40px;margin-bottom:8px}
+.upload-zone p{color:#666;font-size:14px}
+.upload-zone small{color:#444;font-size:12px;margin-top:4px;display:block}
+#file-input{display:none}
+
+.preview-wrap{position:relative;margin-bottom:16px}
+.preview-img{
+  width:100%;border-radius:14px;
+  max-height:280px;object-fit:cover;display:block;
+}
+.change-photo{
+  position:absolute;top:10px;right:10px;
+  background:rgba(0,0,0,.6);border:none;
+  color:#f0ebe3;font-size:12px;padding:6px 12px;
+  border-radius:20px;cursor:pointer;font-family:'DM Sans',sans-serif;
+}
+
+/* ── AI BUTTON ── */
+.ai-btn{
+  width:100%;padding:12px;
+  background:rgba(201,169,110,.1);
+  border:1px solid rgba(201,169,110,.3);
+  border-radius:12px;color:#c9a96e;
+  font-family:'DM Sans',sans-serif;font-size:14px;font-weight:500;
+  cursor:pointer;margin-bottom:16px;
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  transition:background .2s;
+}
+.ai-btn:disabled{opacity:.45;cursor:not-allowed}
+.ai-btn:not(:disabled):active{background:rgba(201,169,110,.2)}
+
+/* ── FORM ── */
+.field{margin-bottom:14px}
+.field label{
+  display:block;font-size:11px;color:#666;
+  text-transform:uppercase;letter-spacing:.8px;margin-bottom:6px;
+}
+.field input,.field textarea{
+  width:100%;background:#1e1e1e;
+  border:1px solid #2a2a2a;border-radius:10px;
+  padding:12px 14px;color:#f0ebe3;
+  font-family:'DM Sans',sans-serif;font-size:15px;
+  outline:none;transition:border-color .2s;resize:none;
+}
+.field input:focus,.field textarea:focus{border-color:#c9a96e}
+.field textarea{height:72px;line-height:1.5}
+
+/* ── BUTTONS ── */
+.btn-primary{
+  width:100%;padding:15px;
+  background:#c9a96e;border:none;border-radius:13px;
+  color:#111;font-family:'DM Sans',sans-serif;
+  font-size:16px;font-weight:600;cursor:pointer;
+  transition:opacity .2s;
+}
+.btn-primary:disabled{opacity:.4;cursor:not-allowed}
+.btn-primary:not(:disabled):active{opacity:.8}
+
+.btn-secondary{
+  width:100%;padding:13px;margin-top:10px;
+  background:transparent;border:1px solid #252525;
+  border-radius:13px;color:#777;
+  font-family:'DM Sans',sans-serif;font-size:15px;cursor:pointer;
+}
+
+.btn-danger{
+  flex:1;padding:13px;
+  background:rgba(220,50,50,.1);
+  border:1px solid rgba(220,50,50,.3);
+  border-radius:12px;color:#e05555;
+  font-family:'DM Sans',sans-serif;font-size:14px;cursor:pointer;
+}
+.btn-close{
+  flex:1;padding:13px;
+  background:#1e1e1e;border:1px solid #2a2a2a;
+  border-radius:12px;color:#f0ebe3;
+  font-family:'DM Sans',sans-serif;font-size:14px;cursor:pointer;
+}
+
+/* ── DETAIL ── */
+.detail-img{
+  width:100%;max-height:58vh;max-height:58dvh;
+  object-fit:cover;border-radius:24px 24px 0 0;display:block;
+}
+.detail-info{padding:20px 20px 28px}
+.detail-name{
+  font-family:'Playfair Display',serif;
+  font-size:26px;line-height:1.2;margin-bottom:4px;
+}
+.detail-date{font-size:13px;color:#555;margin-bottom:16px}
+.detail-desc{font-size:14px;color:#999;line-height:1.6;margin-bottom:20px}
+.detail-actions{display:flex;gap:10px}
+
+/* ── SETTINGS ── */
+.settings-section{margin-bottom:20px}
+.settings-label{
+  font-size:11px;color:#666;text-transform:uppercase;
+  letter-spacing:.8px;margin-bottom:8px;display:block;
+}
+.api-hint{font-size:12px;color:#555;margin-top:6px;line-height:1.5}
+.api-hint a{color:#c9a96e;text-decoration:none}
+
+/* ── SPINNER ── */
+.spinner{
+  width:15px;height:15px;
+  border:2px solid rgba(201,169,110,.3);
+  border-top-color:#c9a96e;
+  border-radius:50%;
+  animation:spin .7s linear infinite;display:inline-block;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── TOAST ── */
+.toast{
+  position:fixed;top:calc(env(safe-area-inset-top,0px) + 16px);
+  left:50%;transform:translateX(-50%);
+  background:#1e1e1e;border:1px solid #2a2a2a;
+  color:#f0ebe3;padding:10px 20px;border-radius:20px;
+  font-size:14px;z-index:999;
+  animation:toastIn .3s;white-space:nowrap;
+}
+@keyframes toastIn{from{opacity:0;transform:translateX(-50%) translateY(-10px)}to{opacity:1;transform:translateX(-50%) translateY(0)}}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <div class="header">
+    <div class="header-row">
+      <div class="logo">Foto <span>Arşiv</span></div>
+      <div class="settings-btn" onclick="openSettings()">⚙️</div>
+    </div>
+    <div class="search-bar">
+      <span style="color:#555;font-size:17px">🔍</span>
+      <input type="search" id="search-input" placeholder="İsimle ara..." oninput="renderGrid()">
+      <span class="clear-btn" onclick="clearSearch()" id="clear-btn" style="display:none">✕</span>
+    </div>
+  </div>
+
+  <div class="count-bar" id="count-bar"></div>
+
+  <div class="scroll-area">
+    <div class="photo-grid" id="photo-grid"></div>
+    <div class="empty" id="empty-state" style="display:none">
+      <div class="empty-icon" id="empty-icon">📷</div>
+      <div class="empty-title" id="empty-title">Henüz fotoğraf yok</div>
+      <div class="empty-sub" id="empty-sub">Sağ alttaki + butonuna<br>tıklayarak fotoğraf ekle</div>
+    </div>
+  </div>
+
+  <button class="fab" onclick="openAdd()">+</button>
+</div>
+
+<!-- ADD MODAL -->
+<div class="overlay" id="add-modal" style="display:none" onclick="overlayClose(event,'add-modal')">
+  <div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-body">
+      <div class="sheet-title">Fotoğraf Ekle</div>
+
+      <div class="upload-zone" id="upload-zone" onclick="document.getElementById('file-input').click()">
+        <div class="uz-icon">🖼️</div>
+        <p>Fotoğraf seç</p>
+        <small>Galeriden veya kameradan</small>
+      </div>
+      <input type="file" id="file-input" accept="image/*" capture="environment" onchange="handleFile(this)">
+
+      <div class="preview-wrap" id="preview-wrap" style="display:none">
+        <img class="preview-img" id="preview-img" src="" alt="">
+        <button class="change-photo" onclick="document.getElementById('file-input').click()">Değiştir</button>
+      </div>
+
+      <button class="ai-btn" id="ai-btn" onclick="suggestName()" disabled>
+        ✨ Yapay Zeka ile İsim Öner
+      </button>
+
+      <div class="field">
+        <label>Fotoğraf Adı *</label>
+        <input type="text" id="photo-name" placeholder="Örn: Yaz Tatili, Aile Yemeği...">
+      </div>
+      <div class="field">
+        <label>Açıklama (isteğe bağlı)</label>
+        <textarea id="photo-desc" placeholder="Kısa bir not ekle..."></textarea>
+      </div>
+
+      <button class="btn-primary" id="save-btn" onclick="savePhoto()" disabled>Kaydet</button>
+      <button class="btn-secondary" onclick="closeModal('add-modal')">İptal</button>
+    </div>
+  </div>
+</div>
+
+<!-- DETAIL MODAL -->
+<div class="overlay" id="detail-modal" style="display:none" onclick="overlayClose(event,'detail-modal')">
+  <div class="sheet">
+    <div class="sheet-handle"></div>
+    <img class="detail-img" id="detail-img" src="" alt="">
+    <div class="detail-info">
+      <div class="detail-name" id="detail-name"></div>
+      <div class="detail-date" id="detail-date"></div>
+      <div class="detail-desc" id="detail-desc"></div>
+      <div class="detail-actions">
+        <button class="btn-danger" id="detail-del">🗑 Sil</button>
+        <button class="btn-close" onclick="closeModal('detail-modal')">Kapat</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SETTINGS MODAL -->
+<div class="overlay" id="settings-modal" style="display:none" onclick="overlayClose(event,'settings-modal')">
+  <div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-body">
+      <div class="sheet-title">Ayarlar</div>
+
+      <div class="settings-section">
+        <span class="settings-label">Anthropic API Anahtarı</span>
+        <div class="field" style="margin:0">
+          <input type="password" id="api-key-input" placeholder="sk-ant-..." oninput="saveApiKey()">
+        </div>
+        <p class="api-hint">
+          Yapay zeka ile otomatik isimlendirme için gerekli.<br>
+          <a href="https://console.anthropic.com" target="_blank">console.anthropic.com</a> adresinden alabilirsin.
+        </p>
+      </div>
+
+      <div class="settings-section">
+        <span class="settings-label">Veri</span>
+        <div style="display:flex;gap:10px">
+          <button class="btn-secondary" style="flex:1;margin:0" onclick="exportData()">📤 Dışa Aktar</button>
+          <button class="btn-secondary" style="flex:1;margin:0" onclick="document.getElementById('import-file').click()">📥 İçe Aktar</button>
+        </div>
+        <input type="file" id="import-file" accept=".json" style="display:none" onchange="importData(this)">
+      </div>
+
+      <div class="settings-section">
+        <span class="settings-label">Uygulama Hakkında</span>
+        <p style="font-size:13px;color:#555;line-height:1.6">
+          Foto Arşiv — Fotoğraflarını isimlendir, açıkla ve istediğinde hızlıca bul.<br>
+          Tüm veriler cihazında saklanır.
+        </p>
+      </div>
+
+      <button class="btn-secondary" onclick="closeModal('settings-modal')">Kapat</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── DB ──────────────────────────────────────────────────────────
+let db;
+const DB_NAME = 'FotoArsiv', STORE = 'photos';
+
+function openDB() {
+  return new Promise((res, rej) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = e => {
+      const d = e.target.result;
+      if (!d.objectStoreNames.contains(STORE)) {
+        const s = d.createObjectStore(STORE, {keyPath:'id'});
+        s.createIndex('name','name',{unique:false});
+        s.createIndex('addedAt','addedAt',{unique:false});
+      }
+    };
+    req.onsuccess = e => { db = e.target.result; res(db); };
+    req.onerror = () => rej(req.error);
+  });
+}
+
+function dbGetAll() {
+  return new Promise((res, rej) => {
+    const tx = db.transaction(STORE,'readonly');
+    const req = tx.objectStore(STORE).index('addedAt').getAll();
+    req.onsuccess = () => res(req.result.reverse());
+    req.onerror = () => rej(req.error);
+  });
+}
+
+function dbPut(item) {
+  return new Promise((res, rej) => {
+    const tx = db.transaction(STORE,'readwrite');
+    const req = tx.objectStore(STORE).put(item);
+    req.onsuccess = () => res();
+    req.onerror = () => rej(req.error);
+  });
+}
+
+function dbDelete(id) {
+  return new Promise((res, rej) => {
+    const tx = db.transaction(STORE,'readwrite');
+    const req = tx.objectStore(STORE).delete(id);
+    req.onsuccess = () => res();
+    req.onerror = () => rej(req.error);
+  });
+}
+
+// ── STATE ───────────────────────────────────────────────────────
+let photos = [];
+let currentPhotoData = null; // base64 for new photo
+let currentDetailId = null;
+
+function getApiKey() { return localStorage.getItem('fa_api_key') || ''; }
+
+function saveApiKey() {
+  const v = document.getElementById('api-key-input').value;
+  localStorage.setItem('fa_api_key', v);
+}
+
+function formatDate(iso) {
+  return new Date(iso).toLocaleDateString('tr-TR', {day:'numeric',month:'long',year:'numeric'});
+}
+
+// ── RENDER ──────────────────────────────────────────────────────
+async function renderGrid() {
+  const q = document.getElementById('search-input').value.trim().toLowerCase();
+  document.getElementById('clear-btn').style.display = q ? 'block' : 'none';
+
+  const filtered = q
+    ? photos.filter(p => p.name.toLowerCase().includes(q) || (p.description||'').toLowerCase().includes(q))
+    : photos;
+
+  const grid = document.getElementById('photo-grid');
+  const empty = document.getElementById('empty-state');
+  const countBar = document.getElementById('count-bar');
+
+  countBar.textContent = photos.length ? `${filtered.length} / ${photos.length} fotoğraf` : '';
+
+  if (filtered.length === 0) {
+    grid.innerHTML = '';
+    empty.style.display = 'block';
+    if (q) {
+      document.getElementById('empty-icon').textContent = '🔎';
+      document.getElementById('empty-title').textContent = 'Sonuç bulunamadı';
+      document.getElementById('empty-sub').textContent = `"${q}" ile eşleşen fotoğraf yok`;
+    } else {
+      document.getElementById('empty-icon').textContent = '📷';
+      document.getElementById('empty-title').textContent = 'Henüz fotoğraf yok';
+      document.getElementById('empty-sub').innerHTML = 'Sağ alttaki + butonuna<br>tıklayarak fotoğraf ekle';
+    }
+    return;
+  }
+
+  empty.style.display = 'none';
+  grid.innerHTML = filtered.map(p => `
+    <div class="photo-card" onclick="openDetail('${p.id}')">
+      <img src="${p.src}" alt="${escHtml(p.name)}" loading="lazy">
+      <div class="photo-card-info">
+        <div class="photo-card-name">${escHtml(p.name)}</div>
+        <div class="photo-card-date">${formatDate(p.addedAt)}</div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function escHtml(s) {
+  return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function clearSearch() {
+  document.getElementById('search-input').value = '';
+  renderGrid();
+}
+
+// ── ADD PHOTO ───────────────────────────────────────────────────
+function openAdd() {
+  currentPhotoData = null;
+  document.getElementById('photo-name').value = '';
+  document.getElementById('photo-desc').value = '';
+  document.getElementById('preview-wrap').style.display = 'none';
+  document.getElementById('upload-zone').style.display = 'block';
+  document.getElementById('ai-btn').disabled = true;
+  document.getElementById('save-btn').disabled = true;
+  document.getElementById('file-input').value = '';
+  openModal('add-modal');
+}
+
+function handleFile(input) {
+  const file = input.files[0];
+  if (!file) return;
+
+  // Compress image
+  const img = new Image();
+  const url = URL.createObjectURL(file);
+  img.onload = () => {
+    const canvas = document.createElement('canvas');
+    const MAX = 1200;
+    let w = img.width, h = img.height;
+    if (w > MAX || h > MAX) {
+      if (w > h) { h = Math.round(h * MAX / w); w = MAX; }
+      else { w = Math.round(w * MAX / h); h = MAX; }
+    }
+    canvas.width = w; canvas.height = h;
+    canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+    currentPhotoData = canvas.toDataURL('image/jpeg', 0.82);
+    URL.revokeObjectURL(url);
+
+    document.getElementById('preview-img').src = currentPhotoData;
+    document.getElementById('preview-wrap').style.display = 'block';
+    document.getElementById('upload-zone').style.display = 'none';
+    document.getElementById('ai-btn').disabled = !getApiKey();
+    updateSaveBtn();
+  };
+  img.src = url;
+}
+
+function updateSaveBtn() {
+  const hasPhoto = !!currentPhotoData;
+  const hasName = document.getElementById('photo-name').value.trim().length > 0;
+  document.getElementById('save-btn').disabled = !(hasPhoto && hasName);
+}
+
+document.addEventListener('input', e => {
+  if (e.target.id === 'photo-name') updateSaveBtn();
+});
+
+async function suggestName() {
+  const apiKey = getApiKey();
+  if (!apiKey || !currentPhotoData) { showToast('API anahtarı ayarlardan ekle'); return; }
+
+  const btn = document.getElementById('ai-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Analiz ediliyor...';
+
+  try {
+    const base64 = currentPhotoData.split(',')[1];
+    const mediaType = currentPhotoData.split(';')[0].split(':')[1];
+
+    const resp = await fetch('https://api.anthropic.com/v1/messages', {
+      method:'POST',
+      headers:{
+        'Content-Type':'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version':'2023-06-01',
+        'anthropic-dangerous-direct-browser-access':'true'
+      },
+      body: JSON.stringify({
+        model:'claude-sonnet-4-20250514',
+        max_tokens:200,
+        messages:[{
+          role:'user',
+          content:[
+            {type:'image',source:{type:'base64',media_type:mediaType,data:base64}},
+            {type:'text',text:'Bu fotoğraf için kısa ve güzel bir Türkçe isim ve tek cümlelik bir açıklama öner. Sadece JSON: {"name":"...","description":"..."}'}
+          ]
+        }]
+      })
+    });
+
+    const data = await resp.json();
+    if (data.error) throw new Error(data.error.message);
+
+    const text = (data.content||[]).map(b=>b.text||'').join('');
+    const clean = text.replace(/```json|```/g,'').trim();
+    const parsed = JSON.parse(clean);
+    if (parsed.name) document.getElementById('photo-name').value = parsed.name;
+    if (parsed.description) document.getElementById('photo-desc').value = parsed.description;
+    updateSaveBtn();
+    showToast('✨ İsim önerildi!');
+  } catch(e) {
+    showToast('Hata: ' + (e.message||'Bilinmeyen hata'));
+  }
+
+  btn.disabled = false;
+  btn.innerHTML = '✨ Yapay Zeka ile İsim Öner';
+}
+
+async function savePhoto() {
+  if (!currentPhotoData) return;
+  const name = document.getElementById('photo-name').value.trim();
+  if (!name) return;
+
+  const btn = document.getElementById('save-btn');
+  btn.disabled = true;
+  btn.textContent = 'Kaydediliyor...';
+
+  const photo = {
+    id: Date.now().toString(),
+    name,
+    description: document.getElementById('photo-desc').value.trim(),
+    src: currentPhotoData,
+    addedAt: new Date().toISOString()
+  };
+
+  await dbPut(photo);
+  photos = await dbGetAll();
+  await renderGrid();
+  closeModal('add-modal');
+  showToast('📷 Fotoğraf kaydedildi');
+
+  btn.disabled = false;
+  btn.textContent = 'Kaydet';
+}
+
+// ── DETAIL ──────────────────────────────────────────────────────
+function openDetail(id) {
+  const p = photos.find(x => x.id === id);
+  if (!p) return;
+  currentDetailId = id;
+
+  document.getElementById('detail-img').src = p.src;
+  document.getElementById('detail-name').textContent = p.name;
+  document.getElementById('detail-date').textContent = formatDate(p.addedAt);
+  const descEl = document.getElementById('detail-desc');
+  descEl.textContent = p.description || '';
+  descEl.style.display = p.description ? 'block' : 'none';
+
+  document.getElementById('detail-del').onclick = () => deletePhoto(id);
+  openModal('detail-modal');
+}
+
+async function deletePhoto(id) {
+  if (!confirm('Bu fotoğrafı silmek istediğine emin misin?')) return;
+  await dbDelete(id);
+  photos = await dbGetAll();
+  await renderGrid();
+  closeModal('detail-modal');
+  showToast('🗑 Fotoğraf silindi');
+}
+
+// ── SETTINGS ────────────────────────────────────────────────────
+function openSettings() {
+  document.getElementById('api-key-input').value = getApiKey();
+  openModal('settings-modal');
+}
+
+// ── EXPORT / IMPORT ─────────────────────────────────────────────
+function exportData() {
+  const data = JSON.stringify(photos, null, 2);
+  const blob = new Blob([data], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'foto-arsiv-yedek.json';
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('📤 Dışa aktarıldı');
+}
+
+async function importData(input) {
+  const file = input.files[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const data = JSON.parse(text);
+    if (!Array.isArray(data)) throw new Error('Geçersiz format');
+    for (const p of data) await dbPut(p);
+    photos = await dbGetAll();
+    await renderGrid();
+    showToast(`✅ ${data.length} fotoğraf içe aktarıldı`);
+    closeModal('settings-modal');
+  } catch(e) {
+    showToast('Hata: Geçersiz dosya');
+  }
+  input.value = '';
+}
+
+// ── MODAL HELPERS ────────────────────────────────────────────────
+function openModal(id) { document.getElementById(id).style.display = 'flex'; }
+function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+function overlayClose(e, id) { if (e.target === e.currentTarget) closeModal(id); }
+
+// ── TOAST ────────────────────────────────────────────────────────
+let toastTimer;
+function showToast(msg) {
+  let t = document.querySelector('.toast');
+  if (t) t.remove();
+  clearTimeout(toastTimer);
+  t = document.createElement('div');
+  t.className = 'toast';
+  t.textContent = msg;
+  document.body.appendChild(t);
+  toastTimer = setTimeout(() => t && t.remove(), 2800);
+}
+
+// ── SERVICE WORKER ───────────────────────────────────────────────
+if ('serviceWorker' in navigator) {
+  const swCode = `
+    const CACHE = 'foto-arsiv-v1';
+    self.addEventListener('install', e => {
+      e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./'])));
+    });
+    self.addEventListener('fetch', e => {
+      e.respondWith(caches.match(e.request).then(r => r || fetch(e.request)));
+    });
+  `;
+  const swBlob = new Blob([swCode], {type:'application/javascript'});
+  const swUrl = URL.createObjectURL(swBlob);
+  navigator.serviceWorker.register(swUrl).catch(()=>{});
+}
+
+// ── INIT ─────────────────────────────────────────────────────────
+openDB().then(async () => {
+  photos = await dbGetAll();
+  renderGrid();
+});
+</script>
+</body>
+</html>
